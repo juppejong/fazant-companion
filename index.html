@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Fazant Champions</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Fazant Champions</h1>
+  <div id="bars"><div id="cs" class="cs hidden"></div><div id="live" class="cs live hidden"></div></div>
+  <button class="btn" id="ovBtn" data-act="overlay" title="Overlay aan/uit: Ctrl+Alt+O · verplaatsen: Ctrl+Alt+M">Overlay: uit</button>
+  <button class="btn" data-act="stats">Statistieken</button>
+  <div class="optwrap">
+    <button class="btn" data-act="opts">⚙ Opties</button>
+    <div id="opts" class="opts hidden">
+      <label class="chk"><input type="checkbox" id="follow" checked> Volg mijn champion</label>
+      <label class="chk"><input type="checkbox" id="auto" checked> Automatisch laden in champ select</label>
+      <label class="chk"><input type="checkbox" id="rec" checked> Aanbevolen runes als reserve</label>
+      <label class="chk"><input type="checkbox" id="spellsAuto" checked> Summoner spells automatisch zetten</label>
+      <label class="chk"><input type="checkbox" id="accept" checked> Match automatisch accepteren</label>
+      <label class="chk"><input type="checkbox" id="autoStats" checked> Statistieken bijwerken na elke game</label>
+      <label class="chk" title="Verwijdert bij het toepassen andere item sets van dezelfde champion uit je client, zodat altijd de juiste set getoond wordt. Er wordt eerst een back-up gemaakt."><input type="checkbox" id="cleanSets"> Andere item sets van de champion opruimen</label>
+      <div class="optsep"></div>
+      <button class="btn" data-act="starterall" title="Maakt 5 startpresets voor elke favoriete champion die nog geen presets heeft">Startpakket voor al mijn favorieten zonder presets</button>
+      <div class="optsep"></div>
+      <div class="hint" style="margin:0 0 4px">Standaard summoner spells per rol</div>
+      <div id="roleSpells"></div>
+      <div class="optsep"></div>
+      <div class="hint" style="margin:0"><b>Statistieken.</b> Zonder sleutel gebruikt de app de games uit je League-client (laatste ±20, de geschiedenis groeit vanzelf zolang de app draait). Een sleutel is optioneel en geeft meer.</div>
+      <div class="hint" style="margin:0">Je Riot ID en regio worden automatisch uit de League-client gehaald. Alleen invullen als je statistieken met een sleutel wilt ophalen terwijl de client dicht is.</div>
+      <label>Riot ID (optioneel)<input id="riotId" placeholder="Naam#TAG (leeg = uit de League-client)" autocomplete="off"></label>
+      <label>Regio (optioneel)<select id="region"><option value="">Automatisch (uit de client)</option>
+        <option>EUW</option><option>EUNE</option><option>NA</option><option>TR</option><option>RU</option><option>KR</option><option>JP</option><option>BR</option><option>LAN</option><option>LAS</option><option>OCE</option></select></label>
+      <label>Riot API-sleutel (optioneel)<input id="riotKey" type="password" placeholder="RGAPI-…" autocomplete="off"></label>
+      <button class="btn" data-act="riotsite">Sleutel aanmaken op developer.riotgames.com</button>
+      <div class="hint">Met sleutel: tot 100 games, ook tegenstanders en kill participation, en ook als de client dicht is. Elke speler maakt zijn eigen sleutel; hij staat alleen op deze pc en gaat alleen naar Riot. Een persoonlijke sleutel verloopt na 24 uur.</div>
+      <div class="optsep"></div>
+      <button class="btn" data-act="exportdata">Presets exporteren…</button>
+      <button class="btn" data-act="importdata">Presets importeren…</button>
+      <button class="btn" data-act="clearall" title="Verwijdert alle presets tegen een specifieke champion; de algemene presets blijven. Er wordt eerst een back-up gemaakt.">Alle matchup-presets verwijderen…</button>
+      <button class="btn" data-act="loaddefaults" title="Voegt de standaardpresets van Fazant Champions toe (overschrijft niets)">Standaardpresets toevoegen</button>
+      <div class="hint">Neem je presets, combo's en notities mee naar een andere pc, of geef ze aan een vriend. Je API-sleutel en Riot ID zitten er nooit in. Importeren voegt toe en overschrijft niets.</div>
+      <div class="optsep"></div>
+      <label class="chk"><input type="checkbox" id="autostart"> Starten met Windows</label>
+      <label class="chk"><input type="checkbox" id="closeToTray" checked> Sluiten = naar het systeemvak (blijft op de achtergrond)</label>
+      <div class="optsep"></div>
+      <div class="hint" style="margin:0">Gegevensmap: <span id="dataDir" style="word-break:break-all"></span> <button class="btn" data-act="opendata" style="padding:1px 8px;font-size:12px">Openen</button></div>
+      <div class="hint" style="margin:0"><span id="aboutVer"></span> Fazant Champions isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</div>
+    </div>
+  </div>
+  <div id="status" class="pill off"><span class="dot"></span><span id="statusText">Verbinden…</span></div>
+</header>
+<div id="banner" class="banner hidden"></div>
+<div id="app">
+  <aside>
+    <div class="side-top"><div class="seg"><button data-act="favmode" data-m="fav" class="on">★ Favorieten</button><button data-act="favmode" data-m="all">Alle</button></div></div>
+    <div class="side-top" style="padding-top:0"><input id="champSearch" placeholder="Zoek champion…" style="flex:1"></div>
+    <div id="side"></div>
+  </aside>
+  <section id="plist">
+    <div id="plistTitle"></div>
+    <div class="side-top">
+      <input id="search" placeholder="Zoek preset…">
+      <button class="btn gold" data-act="new">+ Nieuw</button>
+    </div>
+    <div id="list"></div>
+  </section>
+  <main id="editor"></main>
+</div>
+<div id="picker" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+<script src="templates.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

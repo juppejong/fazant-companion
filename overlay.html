@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://ddragon.leagueoflegends.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Fazant Champions Overlay</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px/1.2 "Segoe UI", system-ui, sans-serif; color: #e6e0cf; user-select: none; }
+  #box { margin: 3px; padding: 5px 10px; border-radius: 8px; background: rgba(8, 16, 34, .86); border: 1px solid #8a7340; box-shadow: 0 2px 10px rgba(0,0,0,.5);
+         display: flex; align-items: center; gap: 12px; height: 52px; box-sizing: border-box; white-space: nowrap; }
+  #box.move { border-color: #0ac8b9; box-shadow: 0 0 0 2px rgba(10,200,185,.5); -webkit-app-region: drag; cursor: move; }
+  .seg { display: flex; align-items: center; gap: 6px; }
+  .sep { width: 1px; align-self: stretch; background: #2a3d63; margin: 2px 0; }
+  .lbl { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #c8aa6e; }
+  .skills { font-weight: 700; color: #0ac8b9; font-size: 15px; letter-spacing: .5px; }
+  .it { display: flex; align-items: center; gap: 6px; }
+  .it img { width: 34px; height: 34px; border-radius: 5px; border: 1px solid #8a7340; display: block; }
+  .it.first img { border-color: #c8aa6e; border-width: 2px; }
+  .it.rest img { width: 28px; height: 28px; opacity: .8; }
+  .eta { font-size: 12px; line-height: 1.15; } .eta b { display: block; font-size: 13px; color: #e8b04a; } .eta.ok b { color: #0ac8b9; }
+  .eta span { color: #8e9bb5; font-size: 11px; }
+  .eta .st { display: block; color: #0ac8b9; font-size: 10.5px; }
+  #box.alert { border-color: #e8b04a; animation: glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 0%,100% { box-shadow: 0 0 0 0 rgba(232,176,74,.0), 0 2px 10px rgba(0,0,0,.5); } 50% { box-shadow: 0 0 0 3px rgba(232,176,74,.55), 0 2px 10px rgba(0,0,0,.5); } }
+  .spike { font-weight: 700; color: #0ac8b9; font-size: 13px; max-width: 330px; white-space: normal; line-height: 1.15; }
+  .spike.item { color: #e08aff; }
+  .clock { color: #8e9bb5; font-size: 11px; }
+  .empty { color: #8e9bb5; }
+  .hint { color: #0ac8b9; font-size: 11px; display: none; }
+  #box.move .hint { display: block; }
+</style>
+</head>
+<body>
+<div id="box"><div class="empty">Nog geen preset toegepast.</div></div>
+<script src="overlay.js"></script>
+</body>
+</html>

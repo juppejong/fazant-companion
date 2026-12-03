@@ -1,0 +1,39 @@
+{
+  "name": "lol-preset-manager",
+  "productName": "Fazant Champions",
+  "version": "1.0.4",
+  "description": "Snel runes, items en summoner spells beheren voor League of Legends",
+  "author": "Fazant Champions",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icons": "electron tools/make-icons.js",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.fazantchampions.app",
+    "productName": "Fazant Champions",
+    "artifactName": "Fazant-Champions-Setup-${version}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js", "lcu.js", "stats.js", "preload.js", "templates.js", "renderer.js",
+      "overlay.js", "overlay-preload.js", "overlay.html", "index.html", "style.css",
+      "assets/**/*", "build/icon.png", "package.json"
+    ],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Fazant Champions",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
