@@ -850,11 +850,17 @@
     if (g.gold >= RICH_GOLD && !g.me.isDead) { if (rec.richStart == null) { rec.richStart = t; rec.richMax = 0; } rec.richMax = Math.max(rec.richMax, g.gold); }
     else if (rec.richStart != null) { const dur = t - rec.richStart; if (dur >= 45) rec.rich.push({ t: rec.richStart, dur, gold: rec.richMax }); rec.richStart = null; }
     if (!rec.samples.length || t - rec.samples[rec.samples.length - 1].t >= 60) rec.samples.push({ t, cs: g.me.cs, lvl: g.level, opp: oppLevel || 0 });
+    // Namen in de events zijn soms met #TAG, soms zonder: vergelijk alleen het deel voor de #, zonder hoofdletters.
+    const nm = (x) => String(x || '').split('#')[0].trim().toLowerCase();
+    const mine = new Set([g.myName, ...(g.myNames || []), ...(g.me.names || [])].map(nm).filter(Boolean));
+    const champOf = (name) => { const p = g.players.find((x) => [x.name, ...(x.names || [])].some((n) => nm(n) === nm(name))); return p ? p.champion : name; };
     for (const e of g.events) {
-      if (e.n === 'ChampionKill' && e.victim === g.myName && !rec.deaths.some((x) => x.id === e.id)) rec.deaths.push({ id: e.id, t: e.t, by: e.killer });
-      if (e.n === 'ChampionKill' && e.killer === g.myName && !rec.kills.some((x) => x.id === e.id)) rec.kills.push({ id: e.id, t: e.t });
+      if (e.n === 'ChampionKill' && mine.has(nm(e.victim)) && !rec.deaths.some((x) => x.id === e.id)) rec.deaths.push({ id: e.id, t: e.t, by: champOf(e.killer) });
+      if (e.n === 'ChampionKill' && mine.has(nm(e.killer)) && !rec.kills.some((x) => x.id === e.id)) rec.kills.push({ id: e.id, t: e.t });
       if (e.n === 'GameEnd' && e.result) rec.result = e.result;
     }
+    // reserve: zegt het scorebord dat je vaker dood bent gegaan dan de events laten zien, tel het moment nu
+    while (rec.deaths.length < g.me.d) rec.deaths.push({ id: 'sb' + rec.deaths.length, t, by: '' });
     rec.last = { t, k: g.me.k, d: g.me.d, a: g.me.a, cs: g.me.cs, ward: g.me.ward, level: g.level, items: g.me.items.map(String) };
   }
 
@@ -1242,7 +1248,7 @@
     else if (r.lastT > 900) good.push('Je gaf je goud netjes op tijd uit.');
     const early = r.deaths.filter((d) => d.t < 600).length;
     if (early >= 2) work.push(`Je ging <b>${early}×</b> dood vóór 10 minuten. Elke dood kost je goud, XP en tijd in lane; speel safer tot je eerste kernitem klaar is.`);
-    else if (r.lastT >= 600 && early === 0) good.push('Geen enkele keer dood in de eerste 10 minuten.');
+    else if (r.lastT >= 600 && early === 0 && r.deaths.length >= r.last.d) good.push('Geen enkele keer dood in de eerste 10 minuten.');
     const core = (r.order || []).map((id) => ({ id, it: itemObj(id) })).filter((x) => x.it && x.it.total >= 2200);
     const first = core.find((x) => x.id in r.done);
     if (first) {
@@ -1278,7 +1284,7 @@
         <div class="card" style="margin:0"><h2>Hier valt winst te halen</h2><ul class="insights">${tips.work.map((t) => `<li>${t}</li>`).join('') || '<li>Niets opvallends: goed gespeeld!</li>'}</ul></div></div>
       <div class="cols2"><div class="card" style="margin:0"><h2>Je build: wanneer was elk item klaar</h2>${planned.length ? planned.map((id) => itemRow(id, r.done[id] ?? null, true)).join('') : '<div class="hint">Geen preset gebruikt.</div>'}${extra.map(([id, t]) => itemRow(id, t, false)).join('')}</div>
         <div><div class="card" style="margin:0 0 14px"><h2>Goud laten liggen</h2>${r.rich.length ? r.rich.map((x) => `<div class="rp-line">Vanaf <b>${fmtT(x.t)}</b>: ${fmtT(x.dur)} rondgelopen met tot <b>${x.gold}</b> goud</div>`).join('') : '<div class="hint">Nooit lang met veel goud rondgelopen. Goed zo.</div>'}</div>
-          <div class="card" style="margin:0"><h2>Doodgegaan</h2>${r.deaths.length ? r.deaths.map((d) => `<div class="rp-line"><b>${fmtT(d.t)}</b> door ${esc(liveChamp(d.by)?.name || d.by || '?')}</div>`).join('') : '<div class="hint">Geen enkele keer dood!</div>'}</div></div></div>
+          <div class="card" style="margin:0"><h2>Doodgegaan</h2>${r.deaths.length ? r.deaths.map((d) => `<div class="rp-line"><b>${fmtT(d.t)}</b>${d.by ? ' door ' + esc(liveChamp(d.by)?.name || d.by) : ''}</div>`).join('') : r.last.d ? `<div class="hint">${r.last.d}× dood. De tijden zijn in dit oudere rapport niet bewaard.</div>` : '<div class="hint">Geen enkele keer dood!</div>'}</div></div></div>
       <div class="hint">Dit rapport is gemaakt uit wat de app tijdens de game zag (elke 2 seconden). Ga met je muis over een item voor uitleg.</div>`;
   }
 

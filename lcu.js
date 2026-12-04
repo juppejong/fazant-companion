@@ -320,6 +320,7 @@ async function getLive() {
     isDead: !!p.isDead,
     respawn: p.respawnTimer || 0,
     name: p.riotId || p.summonerName || '',
+    names: [p.riotId, p.riotIdGameName, p.summonerName].filter(Boolean),
     cs: p.scores ? p.scores.creepScore || 0 : 0,
     k: p.scores ? p.scores.kills || 0 : 0, d: p.scores ? p.scores.deaths || 0 : 0, a: p.scores ? p.scores.assists || 0 : 0,
     ward: p.scores ? Math.round(p.scores.wardScore || 0) : 0,
@@ -331,6 +332,7 @@ async function getLive() {
     gold: Math.floor(d.activePlayer.currentGold || 0),
     level: d.activePlayer.level || (me ? me.level : 0),
     myName: myId,
+    myNames: [d.activePlayer.riotId, d.activePlayer.riotIdGameName, d.activePlayer.summonerName].filter(Boolean),
     // gebeurtenissen (kills, einde game) voor het rapport na de game
     events: (d.events && Array.isArray(d.events.Events) ? d.events.Events : []).map((e) => ({ id: e.EventID, n: e.EventName, t: e.EventTime, killer: e.KillerName, victim: e.VictimName, assisters: e.Assisters || [], result: e.Result })),
     me,
