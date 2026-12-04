@@ -8,7 +8,7 @@
 
 [![Download](https://img.shields.io/badge/Download-Windows%20installer-c8aa6e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/juppejong/fazant-companion/releases/latest)
 
-![Versie](https://img.shields.io/badge/versie-1.0.5-0ac8b9?style=flat-square)
+![Versie](https://img.shields.io/badge/versie-1.0.6-0ac8b9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-0f1d38?style=flat-square&logo=windows)
 ![Electron](https://img.shields.io/badge/gebouwd%20met-Electron-0f1d38?style=flat-square&logo=electron)
 ![Taal](https://img.shields.io/badge/taal-Nederlands-c8aa6e?style=flat-square)

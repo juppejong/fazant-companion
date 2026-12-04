@@ -463,7 +463,7 @@
       note: noteLines(p0).join('\n'),
       spells: sp ? sp.map(spellImg).filter(Boolean) : [],
       skillOrder: settings.skillOrders[p0.championKey] || '',
-      buy: p.items.blocks.filter((b) => !/start|situat/i.test(b.name)).flatMap((b) => b.ids).slice(0, 6).map(itemImg),
+      buy: p.items.blocks.filter((b) => !/start|situat|onderde/i.test(b.name)).flatMap((b) => b.ids).slice(0, 6).map(itemImg),
     };
   }
   async function sendOverlay(p) { ovSent = true; await api.overlaySet(overlayPayload(p)); }
@@ -918,7 +918,7 @@
     const rate = goldRate(g.time, g.gold);
     const ownedList = g.me.items.map(String);
     if (preset) {
-      order = resolved(preset).items.blocks.filter((b) => !/start|situat/i.test(b.name)).flatMap((b) => b.ids.map(String));
+      order = resolved(preset).items.blocks.filter((b) => !/start|situat|onderde/i.test(b.name)).flatMap((b) => b.ids.map(String));
       const owned = new Set(ownedList);
       const todo = order.filter((id) => !owned.has(id));
       const nid = todo[0];
