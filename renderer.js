@@ -920,6 +920,9 @@
     if (preset) {
       order = resolved(preset).items.blocks.filter((b) => !/start|situat|onderde/i.test(b.name)).flatMap((b) => b.ids.map(String));
       const owned = new Set(ownedList);
+      // items die al in een gekocht item zijn opgegaan (bv. Executioner's in Mortal Reminder) tellen als gekocht
+      const addParts = (id, depth) => { for (const f of (itemObj(id)?.from || [])) if (depth < 4 && !owned.has(String(f))) { owned.add(String(f)); addParts(String(f), depth + 1); } };
+      for (const id of ownedList) addParts(id, 0);
       const todo = order.filter((id) => !owned.has(id));
       const nid = todo[0];
       if (nid) {
