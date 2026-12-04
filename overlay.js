@@ -16,7 +16,7 @@ function render() {
   if (live && live.items && live.items.length) {
     const [a, ...rest] = live.items;
     const eta = alert ? `<b>${esc(alert.dead ? 'Koop nu!' : 'Genoeg goud!')}</b><span>${esc(alert.part ? alert.name + ' (onderdeel)' : 'terug en kopen')}</span>` : a.missing ? (a.eta != null ? `<b>over ~${fmt(a.eta)}</b><span>nog ${a.missing} goud</span>` : `<b>nog ${a.missing} goud</b><span>tijd onbekend</span>`) : '<b>Nu kopen!</b><span>je hebt genoeg goud</span>';
-    html += `<div class="seg"><span class="lbl">Koop</span><div class="it first">${alert && alert.part ? img(alert.img, alert.name) : img(a.img, a.name)}</div><div class="eta ${a.missing && !alert ? '' : 'ok'}">${eta}${a.stats ? `<span class="st">${esc(a.stats)}</span>` : ''}</div></div>`;
+    html += `<div class="seg"><span class="lbl">Koop</span><div class="it first">${alert && alert.part ? img(alert.img, alert.name) : img(a.img, a.name)}</div><div class="eta ${a.missing && !alert ? '' : 'ok'}">${eta}${a.stats && !(alert && alert.part) ? `<span class="st">${esc(a.stats)}</span>` : ''}</div></div>`;
     if (rest.length) html += `<div class="seg">${rest.map((r) => `<div class="it rest">${img(r.img, r.name)}</div>`).join('')}</div>`;
   } else if (live && live.done) {
     html += '<div class="eta ok"><b>Build compleet</b></div>';

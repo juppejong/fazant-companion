@@ -374,6 +374,20 @@ function createWindow() {
   win.on('closed', () => app.quit()); // ook de overlay sluit mee
   mainWin = win;
   // Alleen voor ontwikkelen/testen: LPM_PROBE=<pad naar .js> voert dat script uit in de pagina, print het resultaat en sluit af.
+  // Alleen voor ontwikkelen: LPM_SHOT_DIR=<map>. Zet de pagina document.title op "SHOT:naam", dan wordt het venster als naam.png bewaard
+  // ("SHOT:overlay-naam" bewaart de overlay).
+  if (!app.isPackaged && process.env.LPM_SHOT_DIR) {
+    win.on('page-title-updated', async (e, title) => {
+      if (!title.startsWith('SHOT:')) return;
+      e.preventDefault();
+      const name = title.slice(5);
+      const target = name.startsWith('overlay') ? overlay : win;
+      if (!target) return;
+      const img = await target.webContents.capturePage();
+      fs.writeFileSync(path.join(process.env.LPM_SHOT_DIR, name + '.png'), img.toPNG());
+      console.log('[shot]', name);
+    });
+  }
   if (!app.isPackaged && process.env.LPM_PROBE) {
     win.webContents.on('console-message', (_e, level, msg) => console.log(`[renderer:${level}]`, msg));
     win.webContents.on('render-process-gone', (_e, d) => console.log('[renderer gone]', d.reason));
