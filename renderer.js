@@ -1027,7 +1027,8 @@
   const QUEUE_GROUPS = { ranked: [420, 440], normal: [400, 430, 490], swift: [480] };
   const QUEUE_LABEL = { all: 'Alle wachtrijen', ranked: 'Ranked', normal: 'Normal', swift: 'Swiftplay' };
   const ROLE_LABEL = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'ADC', UTILITY: 'Support' };
-  const STAT_TABS = [['overview', 'Overzicht'], ['champs', 'Champions'], ['matchups', 'Matchups'], ['items', 'Items & runes'], ['presets', 'Presets'], ['report', 'Rapport na de game']];
+  const STAT_TABS = [['overview', 'Overzicht'], ['trends', 'Trends'], ['games', 'Games'], ['champs', 'Champions'], ['matchups', 'Matchups'], ['items', 'Items & runes'], ['presets', 'Presets'], ['report', 'Rapport na de game']];
+  let statsTrend = 'csm', gamesShown = 20;
 
   const pct = (w, n) => (n ? Math.round((100 * w) / n) : 0);
   const wrCls = (w, n) => (n < 5 ? '' : w / n >= 0.55 ? 'wr-good' : w / n < 0.45 ? 'wr-bad' : '');
@@ -1038,11 +1039,15 @@
 
   // Samenvatting van een lijst games. Velden uit nieuwere games (v >= 2) tellen alleen mee waar ze bestaan.
   function summ(list) {
-    const s = { n: list.length, w: 0, k: 0, d: 0, a: 0, cs: 0, mins: 0, kp: 0, kpN: 0, dur: 0, dmg: 0, vis: 0 };
+    const s = { n: list.length, w: 0, k: 0, d: 0, a: 0, cs: 0, mins: 0, kp: 0, kpN: 0, dur: 0, dmg: 0, vis: 0, gold: 0, solo: 0, soloN: 0, cs10: 0, cs10N: 0 };
     for (const m of list) {
       s.w += m.win ? 1 : 0; s.k += m.k; s.d += m.d; s.a += m.a; s.dur += durMin(m);
-      if (m.v >= 2) { s.cs += m.cs; s.mins += durMin(m); s.dmg += m.dmg; s.vis += m.vision; if (m.kp != null) { s.kp += m.kp; s.kpN++; } }
+      if (m.v >= 2) { s.cs += m.cs; s.mins += durMin(m); s.dmg += m.dmg; s.vis += m.vision; s.gold += m.gold || 0; if (m.kp != null) { s.kp += m.kp; s.kpN++; } }
+      if (m.v >= 2 && m.src !== 'client') { s.solo += m.soloKills || 0; s.soloN++; if (m.cs10) { s.cs10 += m.cs10; s.cs10N++; } }
     }
+    s.gpm = s.mins ? s.gold / s.mins : null;
+    s.soloPg = s.soloN ? s.solo / s.soloN : null;
+    s.cs10a = s.cs10N ? s.cs10 / s.cs10N : null;
     s.kda = (s.k + s.a) / Math.max(s.d, 1);
     s.csm = s.mins ? s.cs / s.mins : null;
     s.kpa = s.kpN ? (100 * s.kp) / s.kpN : null;
@@ -1130,65 +1135,165 @@
 
   const tile = (label, value, sub) => `<div class="tile"><div class="tv">${value}</div><div class="tl">${label}</div>${sub ? `<div class="ts">${sub}</div>` : ''}</div>`;
 
+  // ---------- kleine grafiek-bouwstenen (SVG, zonder bibliotheek) ----------
+  const champIcon = (key, cls = 'mini') => { const c = D.champions.find((x) => x.key === String(key)); return c ? `<img class="${cls}" src="${champImg(c.id)}" alt="" title="${esc(c.name)}">` : ''; };
+  const wrBar = (w, n) => `<div class="wrbar" title="${pct(w, n)}%"><i class="${n < 3 ? '' : w / n >= 0.5 ? 'good' : 'bad'}" style="width:${pct(w, n)}%"></i></div>`;
+  const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} uur geleden` : (Math.round(m / 1440) === 1 ? '1 dag geleden' : `${Math.round(m / 1440)} dagen geleden`); };
+  function donut(w, n) {
+    const p = n ? w / n : 0, r = 52, c = 2 * Math.PI * r;
+    return `<svg class="donut" viewBox="0 0 130 130"><circle cx="65" cy="65" r="${r}" class="d-bg"/>
+      <circle cx="65" cy="65" r="${r}" class="d-l" stroke-dasharray="${c}" stroke-dashoffset="0"/>
+      <circle cx="65" cy="65" r="${r}" class="d-w" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 65 65)"/>
+      <text x="65" y="63" class="d-p">${Math.round(p * 100)}%</text><text x="65" y="83" class="d-s">${w}W ${n - w}L</text></svg>`;
+  }
+  // lijngrafiek: punten per game (groen = winst, rood = verlies), een lopend gemiddelde en je gemiddelde als stippellijn
+  function lineChart(pts, { fmt = f1, win = 5, ref = null, refLabel = '', yMin = null, yMax = null, dots = true } = {}) {
+    const vals = pts.map((p) => p.v).filter((v) => v != null && isFinite(v));
+    if (vals.length < 2) return '<div class="hint">Te weinig games met deze gegevens.</div>';
+    const W = 900, H = 210, L = 40, R = 10, T = 12, B = 22;
+    let lo = yMin ?? Math.min(...vals), hi = yMax ?? Math.max(...vals);
+    if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; if (yMin == null) lo -= pad; if (yMax == null) hi += pad;
+    const x = (i) => L + (pts.length === 1 ? 0 : (i * (W - L - R)) / (pts.length - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => { const v = lo + (hi - lo) * f; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" class="ax">${fmt(v)}</text>`; }).join('');
+    const avg = []; for (let i = 0; i < pts.length; i++) { const s = pts.slice(Math.max(0, i - win + 1), i + 1).map((p) => p.v).filter((v) => v != null && isFinite(v)); avg.push(s.length ? s.reduce((a, b) => a + b, 0) / s.length : null); }
+    const path = avg.map((v, i) => (v == null ? '' : `${x(i)},${y(v)}`)).filter(Boolean);
+    const area = `M${L},${y(lo)} L${path.join(' L')} L${x(pts.length - 1)},${y(lo)} Z`;
+    const mean = ref ?? vals.reduce((a, b) => a + b, 0) / vals.length;
+    const dot = dots ? pts.map((p, i) => (p.v == null || !isFinite(p.v) ? '' : `<circle cx="${x(i)}" cy="${y(p.v)}" r="3.2" class="${p.win ? 'dw' : 'dl'}"><title>${esc(p.label || '')}: ${fmt(p.v)}</title></circle>`)).join('') : '';
+    return `<svg class="lc" viewBox="0 0 ${W} ${H}">${grid}
+      <path d="${area}" class="ar"/><polyline points="${path.join(' ')}" class="ln"/>
+      <line x1="${L}" x2="${W - R}" y1="${y(mean)}" y2="${y(mean)}" class="mn"/><text x="${W - R}" y="${y(mean) - 5}" class="mnl">${refLabel || 'gemiddeld ' + fmt(mean)}</text>
+      ${dot}<text x="${L}" y="${H - 5}" class="ax" text-anchor="start">ouder</text><text x="${W - R}" y="${H - 5}" class="ax" text-anchor="end">nieuwste</text></svg>`;
+  }
+  const hbars = (rows) => (rows.length ? `<div class="hbars">${rows.map((g) => `<div class="hb"><span class="hb-l">${g.label}</span>${wrBar(g.w, g.n)}<span class="hb-v ${wrCls(g.w, g.n)}">${pct(g.w, g.n)}%</span><span class="hb-n">${g.n} g</span></div>`).join('')}</div>` : '<div class="hint">Nog geen gegevens.</div>');
+
   const QUEUE_NAMES = { 420: 'Ranked Solo', 440: 'Ranked Flex', 400: 'Draft', 430: 'Blind', 490: 'Quickplay', 480: 'Swiftplay', 450: 'ARAM', 700: 'Clash' };
-  function statsLast10(ms) {
-    const last = ms.slice(0, 10);
-    const w = last.filter((m) => m.win).length;
-    const rows = last.map((m) => {
-      const c = D.champions.find((x) => x.key === String(m.champId));
-      return [
-        `<span class="res ${m.win ? 'w' : 'l'}">${m.win ? 'Winst' : 'Verlies'}</span>`,
-        `${c ? `<img class="mini" src="${champImg(c.id)}" alt=""> ` : ''}${esc(nameOf(String(m.champId)))}`,
-        m.opp ? esc(nameOf(String(m.opp))) : '–',
-        `${m.k}/${m.d}/${m.a}`,
-        m.v >= 2 ? f1(m.cs / durMin(m)) : '–',
-        `${Math.round(durMin(m))} min`,
-        esc(ROLE_LABEL[m.role] || m.role),
-        esc(QUEUE_NAMES[m.queue] || 'Queue ' + m.queue),
-        new Date(m.ts).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
-      ];
-    });
-    return `<div class="card" style="margin:0"><h2>Laatste ${last.length} games · ${w} winst, ${last.length - w} verlies</h2>
-      ${tbl(['Uitslag', 'Champion', 'Tegen', 'K/D/A', 'CS/min', 'Duur', 'Rol', 'Modus', 'Gespeeld'], rows)}</div>`;
+  const METRICS = {
+    csm: ['CS per minuut', (m) => (m.v >= 2 ? m.cs / durMin(m) : null), f1],
+    kda: ['KDA', (m) => (m.k + m.a) / Math.max(1, m.d), f1],
+    deaths: ['Doodgegaan', (m) => m.d, (v) => v.toFixed(1)],
+    dpm: ['Schade per minuut', (m) => (m.v >= 2 ? m.dmg / durMin(m) : null), (v) => String(Math.round(v))],
+    gpm: ['Goud per minuut', (m) => (m.v >= 2 && m.gold ? m.gold / durMin(m) : null), (v) => String(Math.round(v))],
+    vpm: ['Vision per minuut', (m) => (m.v >= 2 ? m.vision / durMin(m) : null), (v) => v.toFixed(2)],
+    kp: ['Kill participation', (m) => (m.kp != null && m.src !== 'client' ? 100 * m.kp : null), (v) => Math.round(v) + '%'],
+    cs10: ['CS op 10 min', (m) => (m.src !== 'client' && m.cs10 ? m.cs10 : null), (v) => String(Math.round(v))],
+  };
+  const gameLabel = (m) => `${nameOf(String(m.champId))} · ${m.k}/${m.d}/${m.a} · ${new Date(m.ts).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}`;
+
+  // één game als kaartje (Games-tab en overzicht)
+  function gameRow(m) {
+    const mins = durMin(m);
+    const kda = (m.k + m.a) / Math.max(1, m.d);
+    const items = (m.items || []).slice(0, 7).map((id) => `<img data-item="${id}" src="${itemImg(id)}" alt="">`).join('');
+    return `<div class="gm ${m.win ? 'w' : 'l'}">
+      <div class="gm-res"><b>${m.win ? 'Winst' : 'Verlies'}</b><span>${esc(QUEUE_NAMES[m.queue] || 'Queue ' + m.queue)}</span><span>${Math.round(mins)} min</span><span class="hint" style="margin:0">${ago(m.ts)}</span></div>
+      <div class="gm-ch">${champIcon(m.champId, 'gm-ic')}<div><b>${esc(nameOf(String(m.champId)))}</b><span>${esc(ROLE_LABEL[m.role] || m.role)}</span></div></div>
+      <div class="gm-kda"><b>${m.k} / <span class="wr-bad">${m.d}</span> / ${m.a}</b><span class="${kda >= 3 ? 'wr-good' : kda < 1.5 ? 'wr-bad' : ''}">${f1(kda)} KDA</span></div>
+      <div class="gm-st"><span>${m.v >= 2 ? `${m.cs} CS (${f1(m.cs / mins)})` : '–'}</span><span>${m.v >= 2 && m.dmg ? Math.round(m.dmg / 1000) + 'k schade' : ''}</span><span>${m.kp != null && m.src !== 'client' ? Math.round(100 * m.kp) + '% KP' : ''}</span></div>
+      <div class="gm-it">${items}</div>
+      <div class="gm-vs">${m.opp ? `<span class="hint" style="margin:0">tegen</span>${champIcon(m.opp, 'gm-ic sm')}` : ''}</div></div>`;
+  }
+
+  function statsGames(ms) {
+    const shown = ms.slice(0, gamesShown);
+    return `<div class="card" style="margin:0"><h2>Je games (${ms.length})</h2>${shown.map(gameRow).join('') || '<div class="hint">Geen games.</div>'}
+      ${ms.length > shown.length ? `<button class="btn" data-act="gamesmore" style="margin-top:8px">Meer tonen (${ms.length - shown.length} over)</button>` : ''}
+      <div class="hint">Ga met je muis over een item voor uitleg.</div></div>`;
   }
 
   function statsOverview(ms) {
     const s = summ(ms);
-    const strip = ms.slice(0, 20).reverse().map((m) => `<span class="sq ${m.win ? 'w' : 'l'}" title="${esc(nameOf(String(m.champId)))} · ${m.k}/${m.d}/${m.a} · ${new Date(m.ts).toLocaleDateString('nl-NL')}">${m.win ? 'W' : 'L'}</span>`).join('');
-    // winrate per week (laatste 8 weken met games)
+    if (!s.n) return '<div class="card" style="margin:0"><h2>Overzicht</h2><div class="hint">Nog geen games. Klik op “Vernieuwen via Riot”, of speel een game terwijl de app open staat.</div></div>';
+    const W = summ(ms.filter((m) => m.win)), Lo = summ(ms.filter((m) => !m.win));
+    let streak = 0; for (const m of ms) { if (m.win === ms[0].win) streak++; else break; }
+    const form = ms.slice(0, 20).reverse().map((m) => `<span class="fm ${m.win ? 'w' : 'l'}" title="${esc(gameLabel(m))}">${champIcon(m.champId, 'fm-ic')}</span>`).join('');
+    const last10 = summ(ms.slice(0, 10));
+    const vs = (a, b, fmt = f1) => (a == null || b == null || !W.n || !Lo.n ? '' : `winst ${fmt(a)} · verlies ${fmt(b)}`);
+    const chron = [...ms].reverse();
+    const roll = chron.map((m, i) => { const sl = chron.slice(Math.max(0, i - 9), i + 1); return { v: (100 * sl.filter((x) => x.win).length) / sl.length, win: m.win, label: gameLabel(m) }; });
+    const top = group(ms, (m) => String(m.champId)).sort((a, b) => b.n - a.n || b.w / b.n - a.w / a.n).slice(0, 4);
+    const roles = group(ms, (m) => m.role).sort((a, b) => b.n - a.n).map((g) => ({ ...g, label: esc(ROLE_LABEL[g.k] || g.k) }));
     const weeks = group(ms, (m) => { const d = new Date(m.ts); const mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); mon.setHours(0, 0, 0, 0); return mon.getTime(); })
       .sort((a, b) => a.k - b.k).slice(-8);
     const wk = weeks.map((g) => `<div class="wk"><div class="wkbar"><div class="wkfill ${g.w / g.n >= 0.5 ? 'good' : 'bad'}" style="height:${pct(g.w, g.n)}%"></div></div><div class="wkp">${pct(g.w, g.n)}%</div><div class="wkl">${new Date(g.k).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}<br>${g.n} g</div></div>`).join('');
-    const len = [['< 25 min', (m) => durMin(m) < 25], ['25 – 35 min', (m) => durMin(m) >= 25 && durMin(m) < 35], ['35+ min', (m) => durMin(m) >= 35]]
-      .map(([l, fn]) => { const g = summ(ms.filter(fn)); return g.n ? [l, g.n, wrCell(g)] : null; }).filter(Boolean);
-    return `${statsLast10(ms)}<div class="tiles">
-        ${tile('Games', s.n)}${tile('Winrate', `<span class="${wrCls(s.w, s.n)}">${pct(s.w, s.n)}%</span>`, `${s.w}W ${s.n - s.w}L`)}
-        ${tile('KDA', f1(s.kda), `${f1(s.k / Math.max(s.n, 1))} / ${f1(s.d / Math.max(s.n, 1))} / ${f1(s.a / Math.max(s.n, 1))}`)}
-        ${tile('CS / min', f1(s.csm))}${tile('Kill participation', s.kpa == null ? '–' : Math.round(s.kpa) + '%')}
-        ${tile('Gem. duur', Math.round(s.avgDur) + ' min')}${tile('Schade / min', s.dpm == null ? '–' : Math.round(s.dpm))}${tile('Vision / min', f1(s.vpm))}</div>
-      <div class="card" style="margin:0"><h2>Laatste 20 games</h2><div class="strip">${strip || '<span class="hint">Geen games.</span>'}</div></div>
-      <div class="cols2"><div class="card" style="margin:0"><h2>Winrate per week</h2><div class="wks">${wk || '<span class="hint">Nog geen gegevens.</span>'}</div></div>
-        <div class="card" style="margin:0"><h2>Winrate per speelduur</h2>${tbl(['Duur', 'Games', 'Winrate'], len)}</div></div>
+    return `<div class="hero card" style="margin:0">
+        ${donut(s.w, s.n)}
+        <div class="hero-mid"><div class="hero-kda"><b>${f1(s.k / s.n)}</b> / <b class="wr-bad">${f1(s.d / s.n)}</b> / <b>${f1(s.a / s.n)}</b></div>
+          <div class="hero-sub"><span class="${s.kda >= 3 ? 'wr-good' : ''}">${f1(s.kda)} KDA</span> · ${s.n} games · ${streak >= 2 ? `<b class="${ms[0].win ? 'wr-good' : 'wr-bad'}">${streak} ${ms[0].win ? 'gewonnen' : 'verloren'} op rij</b>` : 'geen reeks'} · laatste 10: <b class="${wrCls(last10.w, last10.n)}">${last10.w}W ${last10.n - last10.w}L</b></div>
+          <div class="form">${form}</div></div>
+        <div class="hero-top">${top.map((g) => `<div class="tc">${champIcon(g.k, 'tc-ic')}<div class="tc-b"><b>${esc(nameOf(g.k))}</b><span>${g.n} games · <span class="${wrCls(g.w, g.n)}">${pct(g.w, g.n)}%</span> · ${f1(g.kda)} KDA</span>${wrBar(g.w, g.n)}</div></div>`).join('')}</div></div>
+      <div class="tiles">
+        ${tile('CS / min', f1(s.csm), vs(W.csm, Lo.csm))}${tile('CS op 10 min', s.cs10a == null ? '–' : Math.round(s.cs10a), 'doel: 70+')}
+        ${tile('Kill participation', s.kpa == null ? '–' : Math.round(s.kpa) + '%', vs(W.kpa, Lo.kpa, (v) => Math.round(v) + '%'))}
+        ${tile('Schade / min', s.dpm == null ? '–' : Math.round(s.dpm), vs(W.dpm, Lo.dpm, (v) => String(Math.round(v))))}
+        ${tile('Goud / min', s.gpm == null ? '–' : Math.round(s.gpm), vs(W.gpm, Lo.gpm, (v) => String(Math.round(v))))}
+        ${tile('Doodgegaan', f1(s.d / s.n), vs(W.d / Math.max(W.n, 1), Lo.d / Math.max(Lo.n, 1)))}
+        ${tile('Vision / min', s.vpm == null ? '–' : s.vpm.toFixed(2))}${tile('Solo kills', s.soloPg == null ? '–' : f1(s.soloPg), 'per game')}
+        ${tile('Gem. duur', Math.round(s.avgDur) + ' min', vs(W.avgDur, Lo.avgDur, (v) => Math.round(v) + 'm'))}</div>
+      <div class="card" style="margin:0"><h2>Je vorm: winrate over de laatste 10 games, game voor game</h2>
+        ${lineChart(roll, { fmt: (v) => Math.round(v) + '%', win: 1, ref: 50, refLabel: '50%', yMin: 0, yMax: 100 })}</div>
+      <div class="cols2"><div class="card" style="margin:0"><h2>Winrate per rol</h2>${hbars(roles)}</div>
+        <div class="card" style="margin:0"><h2>Winrate per week</h2><div class="wks">${wk || '<span class="hint">Nog geen gegevens.</span>'}</div></div></div>
+      <div class="card" style="margin:0"><h2>Laatste games</h2>${ms.slice(0, 5).map(gameRow).join('')}<button class="btn" data-act="statstab" data-t="games" style="margin-top:8px">Alle games bekijken</button></div>
       <div class="card" style="margin:0"><h2>Inzichten</h2><ul class="insights">${insights(ms).map((t) => `<li>${t}</li>`).join('')}</ul>
         <div class="hint">Eenvoudige tellingen uit jouw eigen games. Kleine aantallen zeggen weinig; let op het aantal games dat erbij staat.</div></div>`;
   }
 
+  function statsTrends(ms) {
+    const chron = [...ms].reverse();
+    const [label, fn, fmt] = METRICS[statsTrend] || METRICS.csm;
+    const pts = chron.map((m) => ({ v: fn(m), win: m.win, label: gameLabel(m) }));
+    const valid = pts.filter((p) => p.v != null && isFinite(p.v));
+    const half = Math.floor(valid.length / 2);
+    const avgOf = (a) => (a.length ? a.reduce((x, p) => x + p.v, 0) / a.length : null);
+    const old = avgOf(valid.slice(0, half)), recent = avgOf(valid.slice(half));
+    const better = statsTrend === 'deaths' ? recent < old : recent > old;
+    const trendTxt = old == null || recent == null || half < 3 ? '' : `Eerste helft van deze games: <b>${fmt(old)}</b> · tweede helft: <b class="${better ? 'wr-good' : 'wr-bad'}">${fmt(recent)}</b> ${better ? '▲ je wordt beter' : '▼ iets minder dan eerst'}`;
+    const winV = avgOf(valid.filter((p) => p.win)), lossV = avgOf(valid.filter((p) => !p.win));
+    const days = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+    const byDay = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ ...summ(ms.filter((m) => new Date(m.ts).getDay() === d)), label: days[d] })).filter((g) => g.n);
+    const slots = [['Ochtend (6–12)', 6, 12], ['Middag (12–18)', 12, 18], ['Avond (18–24)', 18, 24], ['Nacht (0–6)', 0, 6]];
+    const byHour = slots.map(([l, a, b]) => ({ ...summ(ms.filter((m) => { const h = new Date(m.ts).getHours(); return h >= a && h < b; })), label: l })).filter((g) => g.n);
+    // sessies: games die binnen 1 uur na elkaar beginnen; hoeveelste game van de avond
+    const nth = new Map(); let prev = null, idx = 0;
+    for (const m of chron) { idx = prev && m.ts - (prev.ts + durMin(prev) * 60000) < 3600000 ? idx + 1 : 1; nth.set(m, idx); prev = m; }
+    const bySess = [['1e game', 1, 1], ['2e game', 2, 2], ['3e game', 3, 3], ['4e of later', 4, 99]].map(([l, a, b]) => ({ ...summ(ms.filter((m) => nth.get(m) >= a && nth.get(m) <= b)), label: l })).filter((g) => g.n);
+    return `<div class="card" style="margin:0"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Trend: ${esc(label)}</h2>
+        <div class="chips">${Object.entries(METRICS).map(([k, [l]]) => `<button class="chip ${statsTrend === k ? 'on' : ''}" data-act="statstrend" data-k="${k}">${esc(l)}</button>`).join('')}</div></div>
+        ${lineChart(pts, { fmt })}
+        <div class="lc-legend"><span><i class="lg-w"></i> winst</span><span><i class="lg-l"></i> verlies</span><span><i class="lg-ln"></i> gemiddelde van 5 games</span><span><i class="lg-mn"></i> je gemiddelde</span></div>
+        <div class="hint">${trendTxt}${winV != null && lossV != null ? `${trendTxt ? '<br>' : ''}In gewonnen games gemiddeld <b>${fmt(winV)}</b>, in verloren games <b>${fmt(lossV)}</b>.` : ''}</div></div>
+      <div class="cols3"><div class="card" style="margin:0"><h2>Per dag van de week</h2>${hbars(byDay)}</div>
+        <div class="card" style="margin:0"><h2>Per tijd van de dag</h2>${hbars(byHour)}</div>
+        <div class="card" style="margin:0"><h2>Hoeveelste game achter elkaar</h2>${hbars(bySess)}<div class="hint">Win je minder na een paar games op rij? Dan is het tijd voor een pauze.</div></div></div>`;
+  }
+
+  function champTiles(d) {
+    const s = summ(d);
+    const pts = [...d].reverse().map((m) => ({ v: METRICS.csm[1](m), win: m.win, label: gameLabel(m) }));
+    return `<div class="tiles six">${tile('Games', s.n)}${tile('Winrate', `<span class="${wrCls(s.w, s.n)}">${pct(s.w, s.n)}%</span>`, `${s.w}W ${s.n - s.w}L`)}
+      ${tile('KDA', f1(s.kda), `${f1(s.k / s.n)} / ${f1(s.d / s.n)} / ${f1(s.a / s.n)}`)}${tile('CS / min', f1(s.csm))}
+      ${tile('Schade / min', s.dpm == null ? '–' : Math.round(s.dpm))}${tile('Kill participation', s.kpa == null ? '–' : Math.round(s.kpa) + '%')}</div>
+      ${d.length >= 4 ? '<div style="margin-top:10px"><div class="tl">CS per minuut per game</div>' + lineChart(pts, { fmt: f1 }) + '</div>' : ''}`;
+  }
   function statsChamps(ms) {
     const rows = group(ms, (m) => String(m.champId)).sort((a, b) => b.n - a.n);
     let html = `<div class="card" style="margin:0"><h2>Per champion</h2>${tbl(['Champion', 'Games', 'Winrate', 'KDA', 'CS/min', 'KP', 'Schade/min'],
-      rows.map((g) => [`<a class="lnk" data-act="statchamp" data-id="${g.k}">${esc(nameOf(g.k))}</a>`, g.n, wrCell(g), f1(g.kda), f1(g.csm), g.kpa == null ? '–' : Math.round(g.kpa) + '%', g.dpm == null ? '–' : Math.round(g.dpm)]))}
+      rows.map((g) => [`${champIcon(g.k)} <a class="lnk" data-act="statchamp" data-id="${g.k}">${esc(nameOf(g.k))}</a>`, g.n, wrCell(g) + wrBar(g.w, g.n), f1(g.kda), f1(g.csm), g.kpa == null ? '–' : Math.round(g.kpa) + '%', g.dpm == null ? '–' : Math.round(g.dpm)]))}
       <div class="hint">Klik op een champion voor details.</div></div>`;
     const d = statsDetail && ms.filter((m) => String(m.champId) === statsDetail);
     if (d && d.length) {
       const roles = group(d, (m) => ROLE_LABEL[m.role] || m.role).sort((a, b) => b.n - a.n);
       const keys = group(d, (m) => { const id = (m.perks && m.perks.selected && m.perks.selected[0]) || m.keystone; return id ? runeName(id) : ''; }).sort((a, b) => b.n - a.n);
       const sp = group(d, (m) => (m.spells && m.spells[0] ? [...m.spells].sort((x, y) => x - y).map(spellName).join(' + ') : '')).sort((a, b) => b.n - a.n);
-      const mu = group(d.filter((m) => m.opp), (m) => nameOf(String(m.opp))).sort((a, b) => b.n - a.n).slice(0, 12);
-      html += `<div class="card" style="margin:0"><h2>${esc(nameOf(statsDetail))} in detail</h2><div class="cols2">
+      const mu = group(d.filter((m) => m.opp), (m) => String(m.opp)).sort((a, b) => b.n - a.n).slice(0, 12);
+      html += `<div class="card" style="margin:0"><h2 class="cd-h">${champIcon(statsDetail, 'tc-ic')} ${esc(nameOf(statsDetail))} in detail</h2>${champTiles(d)}<div class="cols2" style="margin-top:12px">
         <div>${tbl(['Rol', 'Games', 'Winrate'], roles.map((g) => [esc(g.k), g.n, wrCell(g)]))}
           <div style="height:10px"></div>${tbl(['Keystone', 'Games', 'Winrate'], keys.map((g) => [esc(g.k), g.n, wrCell(g)]))}
           <div style="height:10px"></div>${tbl(['Summoner spells', 'Games', 'Winrate'], sp.map((g) => [esc(g.k), g.n, wrCell(g)]))}</div>
-        <div>${tbl(['Tegen', 'Games', 'Winrate', 'KDA'], mu.map((g) => [esc(g.k), g.n, wrCell(g), f1(g.kda)]))}</div></div></div>`;
+        <div>${tbl(['Tegen', 'Games', 'Winrate', 'KDA'], mu.map((g) => [champIcon(g.k) + ' ' + esc(nameOf(g.k)), g.n, wrCell(g) + wrBar(g.w, g.n), f1(g.kda)]))}</div></div></div>`;
     }
     return html;
   }
@@ -1202,7 +1307,7 @@
         const [c, o] = g.k.split('|');
         const has = presets.some((p) => p.championKey === c && p.vsKey === o);
         const bad = g.n >= 3 && g.w / g.n < 0.5 && !has;
-        return [`${esc(nameOf(c))} vs ${esc(nameOf(o))}`, g.n, wrCell(g), f1(g.kda), f1(g.csm), has ? '✓' : bad ? '<span class="warn">geen preset</span>' : '–'];
+        return [`${champIcon(c)} ${esc(nameOf(c))} <span class="hint" style="margin:0">vs</span> ${champIcon(o)} ${esc(nameOf(o))}`, g.n, wrCell(g) + wrBar(g.w, g.n), f1(g.kda), f1(g.csm), has ? '✓' : bad ? '<span class="warn">geen preset</span>' : '–'];
       }))}
       <div class="hint">“geen preset” staat bij matchups die je onder de 50% speelt (vanaf 3 games) en waarvoor je nog geen eigen preset hebt.<br>
       Matchups komen uit je Riot API-sleutel, of uit games die je speelt terwijl de app open staat (dan ziet de app je lane-tegenstander tijdens de game). Games alleen uit de client hebben geen tegenstander.</div></div>`;
@@ -1215,7 +1320,7 @@
     const sp = group(ms, (m) => (m.spells && m.spells[0] ? [...m.spells].sort((x, y) => x - y).map(spellName).join(' + ') : '')).sort((a, b) => b.n - a.n).slice(0, 8);
     const diff = (g) => { const d = Math.round(100 * (g.w / g.n - all.w / Math.max(all.n, 1))); return `<span class="${d > 0 ? 'wr-good' : d < 0 ? 'wr-bad' : ''}">${d > 0 ? '+' : ''}${d}</span>`; };
     return `<div class="cols2"><div class="card" style="margin:0"><h2>Items aan het einde van de game</h2>${tbl(['Item', 'Games', 'Winrate', 'Verschil'],
-        ig.map((g) => [`<img class="mini" data-item="${g.k}" src="${itemImg(g.k)}" alt=""> ${esc(itemObj(g.k).name)}`, g.n, wrCell(g), diff(g)]))}
+        ig.map((g) => [`<img class="mini" data-item="${g.k}" src="${itemImg(g.k)}" alt=""> ${esc(itemObj(g.k).name)}`, g.n, wrCell(g) + wrBar(g.w, g.n), diff(g)]))}
         <div class="hint">“Verschil” is in procentpunten ten opzichte van je gemiddelde winrate. Het eindinventaris zegt niet in welke volgorde je kocht, en wie wint, bouwt ook meer items af.</div></div>
       <div><div class="card" style="margin:0 0 14px"><h2>Keystones</h2>${tbl(['Keystone', 'Games', 'Winrate'], keys.map((g) => [esc(g.k), g.n, wrCell(g)]))}</div>
         <div class="card" style="margin:0"><h2>Summoner spells</h2>${tbl(['Spells', 'Games', 'Winrate'], sp.map((g) => [esc(g.k), g.n, wrCell(g)]))}</div></div></div>`;
@@ -1298,7 +1403,7 @@
     const ms = filteredMatches();
     const champOpts = group(everything, (m) => String(m.champId)).sort((a, b) => b.n - a.n);
     const sel = (key, opts) => `<select data-sf="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(statsFilter[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-    const body = { overview: statsOverview, champs: statsChamps, matchups: statsMatchups, items: statsItems, presets: statsPresets, report: statsReport }[statsTab](ms);
+    const body = { overview: statsOverview, trends: statsTrends, games: statsGames, champs: statsChamps, matchups: statsMatchups, items: statsItems, presets: statsPresets, report: statsReport }[statsTab](ms);
 
     const box = $('#picker');
     box.classList.remove('hidden');
@@ -1594,6 +1699,8 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
     stats() { statsOpen = true; statsData = null; renderStats(); },
     statstab(el) { statsTab = el.dataset.t; renderStats(); },
     statchamp(el) { statsDetail = el.dataset.id; renderStats(); },
+    statstrend(el) { statsTrend = el.dataset.k; renderStats(); },
+    gamesmore() { gamesShown += 20; renderStats(); },
     async statsrefresh() {
       if (statsBusy) return;
       statsBusy = true; statsMsg = 'Games uit je League-client ophalen…'; renderStats();

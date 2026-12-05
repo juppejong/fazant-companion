@@ -8,7 +8,7 @@
 
 [![Download](https://img.shields.io/badge/Download-Windows%20installer-c8aa6e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/juppejong/fazant-companion/releases/latest)
 
-![Versie](https://img.shields.io/badge/versie-1.0.7-0ac8b9?style=flat-square)
+![Versie](https://img.shields.io/badge/versie-1.0.8-0ac8b9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-0f1d38?style=flat-square&logo=windows)
 ![Electron](https://img.shields.io/badge/gebouwd%20met-Electron-0f1d38?style=flat-square&logo=electron)
 ![Taal](https://img.shields.io/badge/taal-Nederlands-c8aa6e?style=flat-square)
@@ -84,7 +84,10 @@ Een smalle balk boven in je scherm, die bijna niets van je beeld afdekt:
 </div>
 
 ### Statistieken
-Je winrate per champion, matchup, item, keystone en preset, met inzichten zoals je moeilijkste matchup. Zonder instellingen gebruikt de app de games uit je League-client. Met een (optionele) Riot API-sleutel haalt hij tot 100 games op.
+- 🍩 **Overzicht** met je winrate, je vorm (laatste 20 games met champion-icoontjes), je top-champions en tegels met CS, schade, goud en kill participation, elk vergeleken tussen winst en verlies
+- 📈 **Trends**: grafieken per game voor CS per minuut, KDA, schade, goud, vision en meer, plus je winrate per dag, per tijd van de dag en per hoeveelste game achter elkaar
+- 🎮 **Games**: elke game als kaartje met je items, K/D/A en tegenstander
+- Je winrate per champion, matchup, item, keystone en preset, met inzichten zoals je moeilijkste matchup. Zonder instellingen gebruikt de app de games uit je League-client. Met een (optionele) Riot API-sleutel haalt hij tot 100 games op.
 
 ---
 
