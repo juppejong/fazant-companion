@@ -8,7 +8,7 @@
 
 [![Download](https://img.shields.io/badge/Download-Windows%20installer-c8aa6e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/juppejong/fazant-companion/releases/latest)
 
-![Versie](https://img.shields.io/badge/versie-1.2.0-0ac8b9?style=flat-square)
+![Versie](https://img.shields.io/badge/versie-1.2.1-0ac8b9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-0f1d38?style=flat-square&logo=windows)
 ![Electron](https://img.shields.io/badge/gebouwd%20met-Electron-0f1d38?style=flat-square&logo=electron)
 ![Taal](https://img.shields.io/badge/taal-Nederlands-c8aa6e?style=flat-square)
@@ -72,7 +72,7 @@ Een smalle balk boven in je scherm, die bijna niets van je beeld afdekt:
 > De overlay werkt als League in **borderless** of **windowed** staat.
 
 ### 📺 Live scherm (voor je tweede scherm)
-Open het met **📺 Live scherm** bovenaan. Het venster opent vanzelf op je tweede scherm en onthoudt waar je het neerzet.
+Open het met **📺 Live** bovenaan. Het venster opent vanzelf op je tweede scherm en onthoudt waar je het neerzet.
 - Tijdens de game: je K/D/A, CS per minuut en kill participation vergeleken met je gemiddelde op die champion, je lane tegenover je tegenstander, je volgende item, het scorebord met de itemwaarde per speler, een grafiek van het verloop, gebeurtenissen en timers voor draak en Baron
 - Tussen games: je resultaat van vandaag, je winrate, je reeks en je laatste games
 

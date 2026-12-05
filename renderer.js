@@ -75,7 +75,7 @@
   const champ = (p) => D.champions.find((c) => c.key === p.championKey);
   const style = (id) => D.runes.find((s) => s.id === id);
 
-  const setLsBtn = (on) => { const b = $('#lsBtn'); if (b) { b.classList.toggle('on', !!on); b.textContent = on ? '📺 Live scherm: aan' : '📺 Live scherm'; } };
+  const setLsBtn = (on) => { const b = $('#lsBtn'); if (b) { b.classList.toggle('on', !!on); b.textContent = on ? '📺 Live: aan' : '📺 Live'; } };
   const itemImg = (id) => `https://ddragon.leagueoflegends.com/cdn/${D.version}/img/item/${id}.png`;
   const champImg = (id) => `https://ddragon.leagueoflegends.com/cdn/${D.version}/img/champion/${id}.png`;
   const runeImg = (icon) => `https://ddragon.leagueoflegends.com/cdn/img/${icon}`;

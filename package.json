@@ -1,7 +1,7 @@
 {
   "name": "lol-preset-manager",
   "productName": "Fazant Champions",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Snel runes, items en summoner spells beheren voor League of Legends",
   "author": "Fazant Champions",
   "main": "main.js",

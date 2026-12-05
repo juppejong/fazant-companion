@@ -405,6 +405,7 @@ h2 { display: flex; align-items: center; gap: 8px; letter-spacing: 1.4px; }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .opts { background: linear-gradient(180deg, rgba(16,31,58,.98), rgba(9,19,38,.98)); border-radius: 12px; backdrop-filter: blur(12px); animation: pop .22s var(--ease) both; max-height: calc(100vh - 80px); overflow-y: auto; }
+.opts > * { flex-shrink: 0; } /* in een te laag venster scrollt het menu, in plaats van de knoppen plat te drukken */
 .pitem { transition: transform .15s var(--ease), background .2s; } .pitem:hover { transform: translateY(-2px); }
 #itemtip { background: linear-gradient(180deg, #0d1c38, #08122a); border-radius: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.65), 0 0 0 1px rgba(212,182,120,.2); animation: fadeIn .12s ease both; }
 
@@ -442,3 +443,15 @@ h2 { display: flex; align-items: center; gap: 8px; letter-spacing: 1.4px; }
 .gm { transition: transform .18s var(--ease); } .gm:hover { transform: translateX(3px); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .bgold { color: #e8b04a; font-size: 12.5px; font-weight: 600; white-space: nowrap; padding: 0 6px; }
+
+/* kop: de champ-select/in-game balk blijft één regel per melding (met …), zodat de kop nooit hoog wordt */
+#bars { min-width: 200px; }
+#bars .cs { max-width: 100%; }
+#bars .cs.live > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bars .cs.live .csnote:nth-of-type(n+3) { display: none; }
+#bars .cs.live .csrow { display: block; }
+.brand, .kbtn, header .btn, header .optwrap, #status { flex-shrink: 0; white-space: nowrap; }
+#status { max-width: 260px; } #statusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1450px) { .brand span, .kbtn kbd { display: none; } .kbtn { margin-left: 12px; } }
+.opts { white-space: normal; overflow-x: hidden; }
+.opts .btn { white-space: normal; margin-right: 0; }
