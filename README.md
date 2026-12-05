@@ -8,7 +8,7 @@
 
 [![Download](https://img.shields.io/badge/Download-Windows%20installer-c8aa6e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/juppejong/fazant-companion/releases/latest)
 
-![Versie](https://img.shields.io/badge/versie-1.1.0-0ac8b9?style=flat-square)
+![Versie](https://img.shields.io/badge/versie-1.2.0-0ac8b9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows-0f1d38?style=flat-square&logo=windows)
 ![Electron](https://img.shields.io/badge/gebouwd%20met-Electron-0f1d38?style=flat-square&logo=electron)
 ![Taal](https://img.shields.io/badge/taal-Nederlands-c8aa6e?style=flat-square)
@@ -56,8 +56,7 @@ Je maakt in Fazant Champions **presets**: runes, een item set en summoner spells
 
 ### In de game: de overlay
 Een smalle balk boven in je scherm, die bijna niets van je beeld afdekt:
-- 🔢 Je **skill-volgorde**
-- 🛒 Je **volgende item** met de stats, en **hoe lang het nog duurt** voor je het kunt betalen
+- 🛒 Je **volgende item** met de stats, een **goudbalk** en **hoe lang het nog duurt** voor je het kunt betalen
 - 💰 **Melding om terug te gaan**: de balk gloeit goud op zodra je genoeg goud hebt voor je item of een flink onderdeel ervan
 - ⚡ **Sterke momenten**: level 3, je ult op level 6, een voorsprong in level op je lane-tegenstander, of een kernitem dat klaar is
 
@@ -71,6 +70,11 @@ Een smalle balk boven in je scherm, die bijna niets van je beeld afdekt:
 | `Ctrl` + `Alt` + `M` of `Ctrl` + `Shift` + `F10` | Overlay verplaatsen |
 
 > De overlay werkt als League in **borderless** of **windowed** staat.
+
+### 📺 Live scherm (voor je tweede scherm)
+Open het met **📺 Live scherm** bovenaan. Het venster opent vanzelf op je tweede scherm en onthoudt waar je het neerzet.
+- Tijdens de game: je K/D/A, CS per minuut en kill participation vergeleken met je gemiddelde op die champion, je lane tegenover je tegenstander, je volgende item, het scorebord met de itemwaarde per speler, een grafiek van het verloop, gebeurtenissen en timers voor draak en Baron
+- Tussen games: je resultaat van vandaag, je winrate, je reeks en je laatste games
 
 ### Na de game: je rapport
 - 📊 Uitslag, K/D/A, CS per minuut, **CS op 10 minuten** en wanneer je level 6 werd
@@ -129,6 +133,7 @@ npm run dist       # Windows-installer maken (in de map dist/)
 | `lcu.js` | Praat met de League-client (runes, item sets, spells) en met de Live Client Data API |
 | `stats.js` | Games ophalen uit de client of via de Riot API |
 | `overlay.html` / `overlay.js` | De balk in de game |
+| `livescreen.html` / `livescreen.js` | Het live scherm voor je tweede scherm |
 | `templates.js` | Startpakketten voor nieuwe champions |
 | `assets/default-presets.json` | De standaardpresets |
 

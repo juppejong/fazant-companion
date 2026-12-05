@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, nativeImage, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, nativeImage, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -260,6 +260,50 @@ function toggleMove() {
   if (!moveMode) saveOverlayPos();
 }
 
+// ---------- live scherm: een gewoon venster met live statistieken, bedoeld voor een tweede scherm ----------
+const lsFile = () => path.join(app.getPath('userData'), 'livescreen.json');
+let liveScreen = null, liveScreenData = null;
+function createLiveScreen() {
+  let b = null;
+  try { b = JSON.parse(fs.readFileSync(lsFile(), 'utf8')); } catch {}
+  // valt het bewaarde plekje niet meer op een scherm (monitor weg), of is er nog niets bewaard: kies het tweede scherm als dat er is
+  const displays = screen.getAllDisplays();
+  const onScreen = b && displays.some((d) => b.x >= d.bounds.x - 50 && b.y >= d.bounds.y - 50 && b.x < d.bounds.x + d.bounds.width && b.y < d.bounds.y + d.bounds.height);
+  if (!onScreen) {
+    const prim = screen.getPrimaryDisplay();
+    const d = displays.find((x) => x.id !== prim.id) || prim;
+    const w = Math.min(1280, d.workArea.width - 40), h = Math.min(800, d.workArea.height - 40);
+    b = { x: d.workArea.x + Math.round((d.workArea.width - w) / 2), y: d.workArea.y + Math.round((d.workArea.height - h) / 2), width: w, height: h, max: d.id !== prim.id };
+  }
+  liveScreen = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width || 1280, height: b.height || 800, minWidth: 760, minHeight: 520, show: false,
+    title: 'Fazant Champions · Live', backgroundColor: '#070d1a', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'livescreen-preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  liveScreen.setMenuBarVisibility(false);
+  liveScreen.loadFile(path.join(__dirname, 'livescreen.html'));
+  liveScreen.once('ready-to-show', () => { if (b.max) liveScreen.maximize(); liveScreen.show(); });
+  liveScreen.webContents.on('did-finish-load', () => { if (liveScreenData) liveScreen.webContents.send('livescreen:data', liveScreenData); });
+  const save = () => {
+    if (!liveScreen || liveScreen.isDestroyed()) return;
+    try { fs.writeFileSync(lsFile(), JSON.stringify({ ...liveScreen.getNormalBounds(), max: liveScreen.isMaximized() })); } catch {}
+  };
+  liveScreen.on('close', save);
+  liveScreen.on('closed', () => { liveScreen = null; if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('livescreen:state', false); });
+  liveScreen.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+function toggleLiveScreen() {
+  if (liveScreen && !liveScreen.isDestroyed()) { liveScreen.close(); return false; }
+  createLiveScreen();
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('livescreen:state', true);
+  return true;
+}
+ipcMain.handle('livescreen:toggle', () => toggleLiveScreen());
+ipcMain.handle('livescreen:data', (_e, data) => {
+  liveScreenData = data;
+  if (liveScreen && !liveScreen.isDestroyed()) liveScreen.webContents.send('livescreen:data', data);
+});
+
 ipcMain.handle('overlay:set', (_e, data) => {
   overlayData = data;
   if (overlay) overlay.webContents.send('overlay:data', data);
@@ -295,6 +339,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Fazant Champions openen', click: showMain },
     { label: 'Overlay aan/uit (Ctrl+Alt+O of Ctrl+Shift+F9)', click: toggleOverlay },
+    { label: 'Live scherm openen/sluiten', click: toggleLiveScreen },
     { type: 'separator' },
     { label: 'Starten met Windows', type: 'checkbox', checked: getAutostart(), enabled: app.isPackaged, click: (i) => setAutostart(i.checked) },
     { type: 'separator' },
@@ -381,7 +426,7 @@ function createWindow() {
       if (!title.startsWith('SHOT:')) return;
       e.preventDefault();
       const name = title.slice(5);
-      const target = name.startsWith('overlay') ? overlay : win;
+      const target = name.startsWith('overlay') ? overlay : name.startsWith('live') && liveScreen ? liveScreen : win;
       if (!target) return;
       const img = await target.webContents.capturePage();
       fs.writeFileSync(path.join(process.env.LPM_SHOT_DIR, name + '.png'), img.toPNG());

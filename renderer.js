@@ -75,6 +75,7 @@
   const champ = (p) => D.champions.find((c) => c.key === p.championKey);
   const style = (id) => D.runes.find((s) => s.id === id);
 
+  const setLsBtn = (on) => { const b = $('#lsBtn'); if (b) { b.classList.toggle('on', !!on); b.textContent = on ? '📺 Live scherm: aan' : '📺 Live scherm'; } };
   const itemImg = (id) => `https://ddragon.leagueoflegends.com/cdn/${D.version}/img/item/${id}.png`;
   const champImg = (id) => `https://ddragon.leagueoflegends.com/cdn/${D.version}/img/champion/${id}.png`;
   const runeImg = (icon) => `https://ddragon.leagueoflegends.com/cdn/img/${icon}`;
@@ -124,10 +125,12 @@
     return [...new Set(keys)].sort((a, b) => (a === '') - (b === '') || (!favOnly() ? isFav(b) - isFav(a) : 0) || nameOf(a).localeCompare(nameOf(b)));
   }
 
-  let sideWR = {};
+  let sideWR = {}, statMatches = [];
   async function loadSideWR() {
     const d = (await api.storeLoad('stats')) || { matches: {} };
     sideWR = {};
+    statMatches = Object.values(d.matches || {}).sort((a, b) => b.ts - a.ts);
+    if (!wasInGame) sendLiveIdle();
     for (const m of Object.values(d.matches || {})) { const k = String(m.champId); (sideWR[k] ||= { w: 0, n: 0 }).n++; if (m.win) sideWR[k].w++; }
     if (D) renderSide();
   }
@@ -896,8 +899,9 @@
     if (!g || !g.me) {
       if (liveSig) { liveSig = ''; api.overlayLive(null); }
       box.classList.add('hidden');
+      if (!lsIdleSent && !wasInGame) sendLiveIdle();
       if (wasInGame) { // game afgelopen
-        wasInGame = false; spikes = []; prevLevel = 0; prevOwned = null;
+        wasInGame = false; spikes = []; prevLevel = 0; prevOwned = null; lsHist = []; sendLiveIdle();
         finishGame();
         // onthoud wie je lane-tegenstander was, zodat de game uit de client (die geen tegenstanders kent) kan worden aangevuld
         if (liveSnap && liveSnap.oppKey) { livelog.push(liveSnap); livelog = livelog.slice(-200); api.storeSave('livelog', livelog); }
@@ -944,7 +948,7 @@
         const cost = remainingCost(nid, [...ownedList]);
         const missing = it ? Math.max(0, cost - g.gold) : 0;
         const eta = missing && rate > 1 ? missing / rate : null;
-        next = { name: it ? it.name : 'Item ' + nid, img: itemImg(nid), missing, eta, stats: shortStats(nid) };
+        next = { name: it ? it.name : 'Item ' + nid, img: itemImg(nid), missing, cost, eta, stats: shortStats(nid) };
         queue = todo.slice(0, 3).map((id, i) => i === 0 ? next : { name: itemObj(id)?.name || id, img: itemImg(id), missing: 0, eta: null });
         // terug-melding: je hebt genoeg goud voor het item of een flink onderdeel ervan
         const adv = buyAdvice(g, nid, ownedList);
@@ -982,6 +986,77 @@
     const spikeOut = spikes.map((x) => ({ text: x.text, kind: x.kind }));
     const sig = JSON.stringify([next && next.name, next && next.missing, done, tips.map((t) => t.why), Math.floor(g.time / 10), alert && alert.text, spikeOut]);
     if (sig !== liveSig) { liveSig = sig; api.overlayLive({ clock, next, done, tips, items: queue, alert, spikes: spikeOut }); }
+    sendLiveGame(g, { mine, laneOpp, preset, next, done, queue, alert, spikes: spikeOut, tips, rate });
+  }
+
+  // ---------- live scherm (tweede scherm) ----------
+  let lsHist = [], lsIdleSent = false;
+  const itemsValue = (ids) => ids.reduce((a, id) => a + (itemObj(String(id))?.total || 0), 0);
+  const DRAGONS = { Fire: 'Infernal', Water: 'Ocean', Earth: 'Mountain', Air: 'Cloud', Hextech: 'Hextech', Chemtech: 'Chemtech', Elder: 'Elder' };
+  function sendLiveGame(g, x) {
+    const nm = (s) => String(s || '').split('#')[0].trim().toLowerCase();
+    const byName = (name) => g.players.find((p) => [p.name, ...(p.names || [])].some((q) => nm(q) === nm(name)));
+    const champ = (p) => { const c = liveChamp(p.champion); return { name: c ? c.name : p.champion, img: c ? champImg(c.id) : '' }; };
+    const myTeam = g.me.team;
+    const pl = (p) => ({ ...champ(p), level: p.level || 1, k: p.k || 0, d: p.d || 0, a: p.a || 0, cs: p.cs || 0, ward: p.ward || 0, isDead: p.isDead, respawn: Math.ceil(p.respawn || 0), isMe: p.isMe, pos: p.position,
+      isOpp: !!(x.laneOpp && p === x.laneOpp.e), value: itemsValue(p.items || []), items: (p.items || []).filter((id) => itemObj(String(id))).map((id) => ({ img: itemImg(id), name: itemObj(String(id)).name })) });
+    const team = (side) => { const ps = g.players.filter((p) => (side ? p.team === myTeam : p.team !== myTeam)); return { kills: ps.reduce((a, p) => a + (p.k || 0), 0), value: ps.reduce((a, p) => a + itemsValue(p.items || []), 0), players: ps.map(pl) }; };
+    const ally = team(true), enemy = team(false);
+    // grafiek: elke 30 seconden je CS en het verschil in itemwaarde tussen de teams
+    if (lsHist.length && g.time < lsHist[lsHist.length - 1].t - 5) lsHist = [];
+    if (!lsHist.length || g.time - lsHist[lsHist.length - 1].t >= 30) lsHist.push({ t: g.time, cs: g.me.cs, diff: ally.value - enemy.value, opp: x.laneOpp ? x.laneOpp.e.cs || 0 : null });
+    // gebeurtenissen en objectives
+    const feed = [], obj = { dragon: 300, baron: 1200, dragons: { ally: [], enemy: [] }, barons: { ally: 0, enemy: 0 }, towers: { ally: 0, enemy: 0 } };
+    for (const e of g.events) {
+      const k = byName(e.killer), side = k ? (k.team === myTeam ? 'ally' : 'enemy') : '';
+      if (e.n === 'ChampionKill') {
+        const v = byName(e.victim);
+        const meK = k && k.isMe, meV = v && v.isMe, meA = (e.assisters || []).some((a) => { const p = byName(a); return p && p.isMe; });
+        feed.push({ t: e.t, kind: meV ? 'death' : meK || meA ? 'mine' : side, text: `${k ? champ(k).name : 'Toren/minions'} → ${v ? champ(v).name : e.victim}`, a: k ? champ(k).img : '', b: v ? champ(v).img : '' });
+      } else if (e.n === 'DragonKill') {
+        const kind = DRAGONS[e.dragon] || e.dragon || 'draak';
+        if (side) obj.dragons[side].push(kind);
+        obj.dragon = e.t + 300;
+        feed.push({ t: e.t, kind: side, text: `${side === 'ally' ? 'Jouw team' : 'Tegenstanders'}: ${kind} drake${e.stolen ? ' (gestolen!)' : ''}`, icon: '🐉' });
+      } else if (e.n === 'BaronKill') {
+        if (side) obj.barons[side]++;
+        obj.baron = e.t + 360;
+        feed.push({ t: e.t, kind: side, text: `${side === 'ally' ? 'Jouw team' : 'Tegenstanders'}: Baron Nashor${e.stolen ? ' (gestolen!)' : ''}`, icon: '👑' });
+      } else if (e.n === 'TurretKilled' || e.n === 'InhibKilled') {
+        if (side && e.n === 'TurretKilled') obj.towers[side]++;
+        feed.push({ t: e.t, kind: side, text: `${side === 'ally' ? 'Jouw team' : side ? 'Tegenstanders' : 'Minions'}: ${e.n === 'TurretKilled' ? 'toren' : 'inhibitor'} gesloopt`, icon: '🏰' });
+      } else if (e.n === 'HeraldKill' || e.n === 'HordeKill') {
+        feed.push({ t: e.t, kind: side, text: `${side === 'ally' ? 'Jouw team' : 'Tegenstanders'}: ${e.n === 'HeraldKill' ? 'Rift Herald' : 'Voidgrub'}`, icon: '🪲' });
+      } else if (e.n === 'Ace') feed.push({ t: e.t, kind: side, text: 'Ace! Een heel team ligt dood', icon: '💀' });
+      else if (e.n === 'FirstBlood') feed.push({ t: e.t, kind: side, text: 'First blood', icon: '🩸' });
+    }
+    // je gemiddelde op deze champion (uit je opgeslagen games)
+    let avg = null;
+    if (x.mine) { const list = statMatches.filter((m) => String(m.champId) === x.mine.key); if (list.length) { const s = summ(list); avg = { n: s.n, wr: (100 * s.w) / s.n, csm: s.csm, kda: s.kda, kpa: s.kpa }; } }
+    const mins = Math.max(g.time / 60, 0.5);
+    lsIdleSent = false;
+    api.liveScreen({
+      inGame: true, clock: fmtT(g.time), time: g.time, gold: g.gold, rate: Math.round((x.rate || 0) * 60), level: g.level,
+      me: { ...pl(g.me), csm: g.me.cs / mins, kp: ally.kills ? (g.me.k + g.me.a) / ally.kills : null, kda: (g.me.k + g.me.a) / Math.max(1, g.me.d) },
+      opp: x.laneOpp ? pl(x.laneOpp.e) : null, avg,
+      preset: x.preset ? x.preset.name : '', next: x.next, queue: x.queue, done: x.done, alert: x.alert, spikes: x.spikes, tips: (x.tips || []).map((t) => t.why),
+      ally, enemy, hist: lsHist, feed: feed.slice(-12).reverse(), obj,
+    });
+  }
+  function sendLiveIdle() {
+    if (!D) return;
+    lsIdleSent = true;
+    const recent = statMatches.slice(0, 12).map((m) => {
+      const c = D && D.champions.find((x) => x.key === String(m.champId)), o = m.opp && D && D.champions.find((x) => x.key === String(m.opp));
+      return { win: m.win, name: c ? c.name : m.champName, img: c ? champImg(c.id) : '', opp: o ? o.name : '', oppImg: o ? champImg(o.id) : '', k: m.k, d: m.d, a: m.a,
+        csm: m.v >= 2 ? m.cs / durMin(m) : null, ts: m.ts, min: Math.round(durMin(m)), items: (m.items || []).filter((id) => itemObj(String(id))).map((id) => itemImg(id)) };
+    });
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const today = statMatches.filter((m) => m.ts >= day.getTime());
+    const l20 = statMatches.slice(0, 20);
+    let streak = 0; for (const m of statMatches) { if (m.win === statMatches[0].win) streak++; else break; }
+    const s20 = l20.length ? summ(l20) : null;
+    api.liveScreen({ inGame: false, recent, today: { w: today.filter((m) => m.win).length, n: today.length }, l20: s20 && { w: s20.w, n: s20.n, kda: s20.kda, csm: s20.csm }, streak: statMatches.length ? { n: streak, win: statMatches[0].win } : null });
   }
 
   // ---------- opties ----------
@@ -1658,6 +1733,7 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
     view(el) { view = el.dataset.v; renderEditor(); },
     addcombo() { (combos[selChamp] ||= []).push({ title: 'Nieuwe combo', seq: '', tip: '' }); saveCombos(); renderEditor(); },
     delcombo(el) { combos[selChamp].splice(Number(el.dataset.i), 1); saveCombos(); renderEditor(); },
+    async livescreen() { const on = await api.liveScreenToggle(); setLsBtn(on); if (on) toast('Live scherm geopend. Sleep het naar je tweede scherm; de app onthoudt waar het staat.', 'ok'); },
     async overlay() {
       if (!ovSent && cur()) await sendOverlay(cur()); // eerste keer: laat de geselecteerde preset zien
       const on = await api.overlayToggle();
@@ -1880,6 +1956,7 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
       { ic: '📊', t: 'Statistieken openen', s: 'Overzicht, trends en games', run: () => act.stats() },
       { ic: '📝', t: 'Rapport van je laatste game', s: 'Wat ging goed en wat kan beter', run: () => { statsOpen = true; statsTab = 'report'; statsData = null; renderStats(); } },
       { ic: '🖥', t: 'Overlay aan of uit', s: 'Ctrl+Alt+O', run: () => $('#ovBtn').click() },
+      { ic: '📺', t: 'Live scherm (tweede scherm)', s: 'Live statistieken', run: () => $('#lsBtn').click() },
       { ic: '⚙', t: 'Opties', s: 'Instellingen, import en export', run: () => $('#opts').classList.remove('hidden') },
       { ic: '＋', t: 'Nieuwe preset', s: selChamp ? 'Voor ' + nameOf(selChamp) : '', run: () => act.new() },
     ].filter((c) => !q || c.t.toLowerCase().includes(q));
@@ -1969,6 +2046,7 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
   api.onStatsProgress((p) => { statsMsg = `Games ophalen… ${p.done}/${p.total}`; const m = $('#statsMsg'); if (statsOpen && m) m.textContent = statsMsg; });
   checkPatch();
   setInterval(pollLive, 2000);
+  api.onLiveScreenState((on) => setLsBtn(on));
   // bestaande gebruiker (heeft al presets of een sleutel): geen wizard; een nieuwe gebruiker krijgt hem één keer te zien
   if (!settings.setupDone && (presets.length || settings.riotKey)) { settings.setupDone = true; saveSettings(); }
   if (!settings.setupDone) showWizard();

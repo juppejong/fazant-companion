@@ -334,7 +334,7 @@ async function getLive() {
     myName: myId,
     myNames: [d.activePlayer.riotId, d.activePlayer.riotIdGameName, d.activePlayer.summonerName].filter(Boolean),
     // gebeurtenissen (kills, einde game) voor het rapport na de game
-    events: (d.events && Array.isArray(d.events.Events) ? d.events.Events : []).map((e) => ({ id: e.EventID, n: e.EventName, t: e.EventTime, killer: e.KillerName, victim: e.VictimName, assisters: e.Assisters || [], result: e.Result })),
+    events: (d.events && Array.isArray(d.events.Events) ? d.events.Events : []).map((e) => ({ id: e.EventID, n: e.EventName, t: e.EventTime, killer: e.KillerName, victim: e.VictimName, assisters: e.Assisters || [], result: e.Result, dragon: e.DragonType, stolen: e.Stolen === 'True' || e.Stolen === true })),
     me,
     players,
   };

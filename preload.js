@@ -29,5 +29,8 @@ contextBridge.exposeInMainWorld('lpm', {
   overlaySet: (d) => ipcRenderer.invoke('overlay:set', d),
   overlayLive: (d) => ipcRenderer.invoke('overlay:live', d),
   overlayToggle: () => ipcRenderer.invoke('overlay:toggle'),
+  liveScreen: (d) => ipcRenderer.invoke('livescreen:data', d),
+  liveScreenToggle: () => ipcRenderer.invoke('livescreen:toggle'),
+  onLiveScreenState: (cb) => ipcRenderer.on('livescreen:state', (_e, on) => cb(on)),
   onOverlayState: (cb) => ipcRenderer.on('overlay:state', (_e, on) => cb(on)),
 });
