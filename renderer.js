@@ -81,8 +81,11 @@
 
   function toast(msg, kind) {
     const t = $('#toast');
-    t.textContent = msg;
-    t.className = kind || '';
+    t.innerHTML = `<span class="ti">${kind === 'err' ? '⚠' : kind === 'ok' ? '✓' : 'ℹ'}</span><span class="tm"></span><i class="tbar"></i>`;
+    t.querySelector('.tm').textContent = String(msg).replace(/^⚠\s*/, '');
+    t.className = 'hidden'; void t.offsetWidth; // animatie opnieuw starten
+    t.className = (kind || '') + ' show';
+    t.style.setProperty('--tdur', (kind === 'err' ? 8 : 4) + 's');
     clearTimeout(toast.t);
     toast.t = setTimeout(() => t.classList.add('hidden'), kind === 'err' ? 8000 : 4000);
   }
@@ -121,6 +124,13 @@
     return [...new Set(keys)].sort((a, b) => (a === '') - (b === '') || (!favOnly() ? isFav(b) - isFav(a) : 0) || nameOf(a).localeCompare(nameOf(b)));
   }
 
+  let sideWR = {};
+  async function loadSideWR() {
+    const d = (await api.storeLoad('stats')) || { matches: {} };
+    sideWR = {};
+    for (const m of Object.values(d.matches || {})) { const k = String(m.champId); (sideWR[k] ||= { w: 0, n: 0 }).n++; if (m.win) sideWR[k].w++; }
+    if (D) renderSide();
+  }
   const starBtn = (k) => `<button class="star ${isFav(k) ? 'on' : ''}" data-act="fav" data-key="${k}" title="${isFav(k) ? 'Favoriet (klik om te verwijderen)' : 'Als favoriet instellen'}">${isFav(k) ? '★' : '☆'}</button>`;
 
   function renderSide() {
@@ -129,8 +139,9 @@
     $('#side').innerHTML = keys.length ? keys.map((k) => {
       const c = D.champions.find((x) => x.key === k);
       const n = presets.filter((p) => keyOf(p) === k).length;
+      const wr = sideWR[k];
       return `<div class="champ ${k === selChamp ? 'sel' : ''}" data-act="selchamp" data-key="${k}">
-        ${c ? `<img src="${champImg(c.id)}" alt="">` : '<div class="ph"></div>'}<div class="cn">${esc(nameOf(k))}</div>${n ? `<div class="cnt">${n}</div>` : ''}${k ? starBtn(k) : ''}</div>`;
+        ${c ? `<img src="${champImg(c.id)}" alt="">` : '<div class="ph"></div>'}<div class="cn">${esc(nameOf(k))}${wr && wr.n >= 3 ? `<small class="${wr.w / wr.n >= 0.5 ? 'wr-good' : 'wr-bad'}" title="Jouw winrate in ${wr.n} games">${Math.round(100 * wr.w / wr.n)}% · ${wr.n}g</small>` : ''}</div>${n ? `<div class="cnt">${n}</div>` : ''}${k ? starBtn(k) : ''}</div>`;
     }).join('') : `<div class="empty">${favOnly() ? 'Nog geen favorieten.<br>Kies “Alle” en klik op de ☆ bij een champion.' : 'Niets gevonden.'}</div>`;
   }
 
@@ -163,7 +174,7 @@
       return `<div class="grp">${esc(g.r || 'Geen rol')}<span>${g.list.length}</span></div>` + g.list.map((p) => {
         const v = D.champions.find((x) => x.key === p.vsKey);
         return `<div class="item ${p.id === selId ? 'sel' : ''}" data-act="select" data-id="${p.id}">
-          ${v ? `<img src="${champImg(v.id)}" alt="">` : '<div class="ph"></div>'}
+          ${v ? `<img src="${champImg(v.id)}" alt="">` : (() => { const ks = runeById(p.runes && p.runes.primary && p.runes.primary[0]); return ks ? `<img class="ks" src="${runeImg(ks.r.icon)}" alt="">` : '<div class="ph"></div>'; })()}
           <div style="min-width:0"><div class="t">${esc(p.name)}</div>
           <div class="s">${p.vsChampion ? 'Tegen ' + esc(p.vsChampion) : 'Algemeen'}</div></div></div>`;
       }).join('');
@@ -215,7 +226,7 @@
     const blocks = p.items.blocks.map((b, bi) => `
       <div class="block">
         <div class="block-head">
-          <input value="${esc(b.name)}" data-input="blockname" data-b="${bi}" placeholder="Naam van blok">
+          <input value="${esc(b.name)}" data-input="blockname" data-b="${bi}" placeholder="Naam van blok">${b.ids.length ? `<span class="bgold" title="Totale prijs van dit blok">${b.ids.reduce((t, id) => t + (itemObj(id)?.total || 0), 0).toLocaleString('nl-NL')} goud</span>` : ''}
           <button class="btn danger" data-act="delblock" data-b="${bi}">Verwijder blok</button>
         </div>
         <div class="icons">
@@ -386,9 +397,12 @@
   }
 
   function renderEditor() {
-    if (view === 'info' && selChamp) return renderInfo();
-    renderPresetEditor();
-    $('#editor').insertAdjacentHTML('afterbegin', viewTabs());
+    if (view === 'info' && selChamp) renderInfo();
+    else { renderPresetEditor(); $('#editor').insertAdjacentHTML('afterbegin', viewTabs()); }
+    const c = D && D.champions.find((x) => x.key === selChamp);
+    const ek = selChamp + '|' + selId + '|' + view;
+    if (ek !== renderEditor.last) { renderEditor.last = ek; const ed = $('#editor'); ed.classList.remove('enter'); void ed.offsetWidth; ed.classList.add('enter'); clearTimeout(renderEditor.t); renderEditor.t = setTimeout(() => ed.classList.remove('enter'), 900); }
+    if (c) $('#editor').insertAdjacentHTML('afterbegin', `<div class="splash" style="background-image:url('https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.id}_0.jpg')"></div>`);
   }
 
   function renderAll() { renderList(); renderEditor(); }
@@ -1858,7 +1872,53 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
     save();
   });
 
+  // ---------- snel zoeken (Ctrl+K) ----------
+  let palIdx = 0, palItems = [];
+  function palCommands(q) {
+    q = q.trim().toLowerCase();
+    const cmds = [
+      { ic: '📊', t: 'Statistieken openen', s: 'Overzicht, trends en games', run: () => act.stats() },
+      { ic: '📝', t: 'Rapport van je laatste game', s: 'Wat ging goed en wat kan beter', run: () => { statsOpen = true; statsTab = 'report'; statsData = null; renderStats(); } },
+      { ic: '🖥', t: 'Overlay aan of uit', s: 'Ctrl+Alt+O', run: () => $('#ovBtn').click() },
+      { ic: '⚙', t: 'Opties', s: 'Instellingen, import en export', run: () => $('#opts').classList.remove('hidden') },
+      { ic: '＋', t: 'Nieuwe preset', s: selChamp ? 'Voor ' + nameOf(selChamp) : '', run: () => act.new() },
+    ].filter((c) => !q || c.t.toLowerCase().includes(q));
+    const champs = D.champions.filter((c) => q && c.name.toLowerCase().includes(q)).slice(0, 6)
+      .map((c) => ({ img: champImg(c.id), t: c.name, s: `${presets.filter((p) => p.championKey === c.key).length} presets${sideWR[c.key] ? ` · ${Math.round(100 * sideWR[c.key].w / sideWR[c.key].n)}% winrate in ${sideWR[c.key].n} games` : ''}`, run: () => { selChamp = c.key; selId = firstOf(c.key)?.id || null; renderAll(); } }));
+    const pres = presets.filter((p) => q && (p.name + ' ' + (p.vsChampion || '')).toLowerCase().includes(q)).slice(0, 8)
+      .map((p) => { const c = D.champions.find((x) => x.key === p.championKey); return { img: c ? champImg(c.id) : '', t: p.name, s: 'Preset' + (p.vsChampion ? ' tegen ' + p.vsChampion : ''), run: () => { selChamp = keyOf(p); selId = p.id; view = 'preset'; renderAll(); } }; });
+    return [...(champs.length ? [{ h: 'Champions' }, ...champs] : []), ...(pres.length ? [{ h: 'Presets' }, ...pres] : []), ...(cmds.length ? [{ h: 'Acties' }, ...cmds] : [])];
+  }
+  function renderPalette(q) {
+    palItems = palCommands(q).filter((x) => !x.h);
+    palIdx = Math.min(palIdx, Math.max(0, palItems.length - 1));
+    let i = -1;
+    $('#pal-list').innerHTML = palCommands(q).map((x) => x.h ? `<div class="pal-h">${x.h}</div>` : (i++, `<div class="pal-it ${i === palIdx ? 'on' : ''}" data-pi="${i}">${x.img ? `<img src="${x.img}" alt="">` : `<span class="pal-ic">${x.ic}</span>`}<div><b>${esc(x.t)}</b><span>${esc(x.s || '')}</span></div></div>`)).join('') || '<div class="pal-h">Niets gevonden</div>';
+  }
+  function openPalette() {
+    if (!D) return;
+    const p = $('#palette');
+    p.innerHTML = '<div class="pal"><input id="pal-in" placeholder="Zoek een champion, preset of actie…" autocomplete="off"><div id="pal-list"></div><div class="pal-foot"><kbd>↑</kbd><kbd>↓</kbd> kiezen · <kbd>Enter</kbd> openen · <kbd>Esc</kbd> sluiten</div></div>';
+    p.classList.remove('hidden'); palIdx = 0; renderPalette('');
+    const inp = $('#pal-in'); inp.focus();
+    inp.addEventListener('input', () => { palIdx = 0; renderPalette(inp.value); });
+    p.onclick = (e) => { const it = e.target.closest('.pal-it'); if (it) { palIdx = Number(it.dataset.pi); runPalette(); } else if (e.target === p) closePalette(); };
+  }
+  const closePalette = () => $('#palette').classList.add('hidden');
+  function runPalette() { const x = palItems[palIdx]; closePalette(); if (x) x.run(); }
+  act.palette = openPalette;
+  // vensters: alleen bij het openen een animatie, niet bij elke nieuwe weergave
+  new MutationObserver(() => { const p = $('#picker'); const open = !p.classList.contains('hidden'); if (open && !p.dataset.open) { p.dataset.open = '1'; p.classList.add('opening'); setTimeout(() => p.classList.remove('opening'), 400); } else if (!open) delete p.dataset.open; })
+    .observe($('#picker'), { attributes: true, attributeFilter: ['class'] });
+
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('#palette').classList.contains('hidden') ? openPalette() : closePalette(); }
+    if (!$('#palette').classList.contains('hidden')) {
+      if (e.key === 'Escape') return closePalette();
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palIdx = (palIdx + (e.key === 'ArrowDown' ? 1 : -1) + palItems.length) % Math.max(1, palItems.length); renderPalette($('#pal-in').value); $('#palette .pal-it.on')?.scrollIntoView({ block: 'nearest' }); return; }
+      if (e.key === 'Enter') { e.preventDefault(); return runPalette(); }
+      return;
+    }
     if (e.key === 'Escape' && (pickerBlock !== null || champPickerOpen || statsOpen || patchOpen || bulk)) act.pclose();
   });
 
@@ -1897,7 +1957,8 @@ Maak een eigen matchup met "+ Matchup" in de editor.`, 'ok');
   applylog = (await api.storeLoad('applylog')) || [];
   livelog = (await api.storeLoad('livelog')) || [];
   reports = (await api.storeLoad('reports')) || [];
-  setTimeout(() => api.statsCollect({ livelog }), 8000); // bij het starten alvast nieuwe games uit de client bewaren
+  setTimeout(() => api.statsCollect({ livelog }).then(loadSideWR, loadSideWR), 8000);
+  loadSideWR(); // bij het starten alvast nieuwe games uit de client bewaren
   migrate();
   renderOpts();
   // eerste keer: de champions waarvoor je al presets hebt worden je favorieten

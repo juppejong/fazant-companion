@@ -8,7 +8,8 @@
 </head>
 <body>
 <header>
-  <h1>Fazant Champions</h1>
+  <div class="brand"><img src="build/icon.png" alt=""><div><h1>Fazant Champions</h1><span>League of Legends companion</span></div></div>
+  <button class="kbtn" data-act="palette" title="Snel zoeken (Ctrl+K)">🔍 Zoeken <kbd>Ctrl K</kbd></button>
   <div id="bars"><div id="cs" class="cs hidden"></div><div id="live" class="cs live hidden"></div></div>
   <button class="btn" id="ovBtn" data-act="overlay" title="Overlay aan/uit: Ctrl+Alt+O · verplaatsen: Ctrl+Alt+M">Overlay: uit</button>
   <button class="btn" data-act="stats">Statistieken</button>
@@ -71,6 +72,7 @@
 </div>
 <div id="picker" class="hidden"></div>
 <div id="toast" class="hidden"></div>
+<div id="palette" class="hidden"></div>
 <script src="templates.js"></script>
 <script src="renderer.js"></script>
 </body>
